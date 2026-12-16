@@ -14,8 +14,53 @@ const routeDescription=r=>r?.title||r?.name?.split(':').slice(1).join(':').trim(
 const formatTime=v=>new Date(v).toLocaleString('id-ID',{dateStyle:'medium',timeStyle:'short'});
 const shortDistance=m=>Number.isFinite(m)?(m>=1000?(m/1000).toLocaleString('id-ID',{maximumFractionDigits:1})+' km':Math.round(m)+' m'):'—';
 const radar=(a,b)=>{const rad=Math.PI/180,dx=(b[1]-a[1])*rad,dy=(b[0]-a[0])*rad;const h=Math.sin(dy/2)**2+Math.cos(a[0]*rad)*Math.cos(b[0]*rad)*Math.sin(dx/2)**2;return 6371000*2*Math.asin(Math.sqrt(Math.max(0,Math.min(1,h))))};
+
+const routeShape = r =>
+  r?.geometry?.length
+    ? r.geometry
+    : (r?.stops || []).map(s => [s.lat, s.lng]);
+
 const visibleLive=()=>demo?demoTrips:live;
-const routeShape=r=>r?.geometry?.length?r.geometry:(r?.stops||[]).map(s=>[s.lat,s.lng]);
+
+async function loadRoadGeometry(route) {
+  const stops = [...(route.stops || [])]
+    .filter(s => Number.isFinite(Number(s.lat)) && Number.isFinite(Number(s.lng)))
+    .sort((a, b) => a.stop_order - b.stop_order);
+
+  if (stops.length < 2) return;
+
+  const coordinates = stops
+    .map(s => `${s.lng},${s.lat}`)
+    .join(';');
+
+  const url =
+    `https://router.project-osrm.org/route/v1/driving/${coordinates}` +
+    '?overview=full&geometries=geojson&steps=false';
+
+  try {
+    const response = await fetch(url);
+    if (!response.ok) throw new Error('Routing API gagal');
+
+    const result = await response.json();
+
+    if (result.code !== 'Ok' || !result.routes?.length) {
+      throw new Error('Jalur jalan tidak ditemukan');
+    }
+
+    route.geometry = result.routes[0].geometry.coordinates.map(
+      ([lng, lat]) => [lat, lng]
+    );
+
+    route.distance_m = result.routes[0].distance;
+
+  } catch (error) {
+    console.warn(
+      `Geometri jalan ${route.name} gagal dimuat:`,
+      error
+    );
+  }
+}
+
 function pointAt(r,d){
   const path=routeShape(r);if(!path.length)return null;
   let travelled=0;
@@ -243,7 +288,14 @@ async function loadLive(showError=false){
  finally{livePending=false}
 }
 async function loadRoutes(){
- routes=await api('/routes');const previous=$('routeSel').value;
+ routes=await api('/routes');
+
+ // Ambil geometri jalan untuk seluruh rute
+ await Promise.all(
+   routes.map(route => loadRoadGeometry(route))
+ );
+
+ const previous=$('routeSel').value;
  const opts=routes.map(r=>'<option value="'+r.id+'">'+esc(r.name)+'</option>').join('');
  $('routeSel').innerHTML=opts||'<option value="">Tidak ada rute</option>';$('routeSel').disabled=!routes.length;
  if(routes.some(r=>String(r.id)===previous))$('routeSel').value=previous;
