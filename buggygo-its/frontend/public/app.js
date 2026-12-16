@@ -24,7 +24,29 @@ function pointAt(r,d){
 }
 function distanceOf(r){return r.distance_m||routeShape(r).slice(1).reduce((d,p,i)=>d+radar(routeShape(r)[i],p),0)}
 function toast(message,ok=false){const t=$('toast');t.textContent=message;t.className='show '+(ok?'success':'error');clearTimeout(t._h);t._h=setTimeout(()=>t.className='',4000)}
-async function api(path,method='GET',body){const r=await fetch('/api'+path,{method,headers:{'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{})},body:body?JSON.stringify(body):undefined});const d=await r.json().catch(()=>({}));if(!r.ok){if(r.status===401&&path!='/login'&&token)logout();throw new Error(d.error||'Terjadi kesalahan. Coba lagi.')}return d}
+
+const API_BASE = 'https://wfupzcseampvmpcsgxxw.supabase.co/functions/v1/buggygo-api';
+
+async function api(path, method = 'GET', body) {
+  const r = await fetch(`${API_BASE}/api${path}`, {
+    method,
+    headers: {
+      'Content-Type': 'application/json',
+      ...(token ? { Authorization: 'Bearer ' + token } : {})
+    },
+    body: body ? JSON.stringify(body) : undefined
+  });
+
+  const d = await r.json().catch(() => ({}));
+
+  if (!r.ok || d.success === false) {
+    if (r.status === 401 && path !== '/login' && token) logout();
+    throw new Error(d.message || d.error || 'Terjadi kesalahan. Coba lagi.');
+  }
+
+  return Object.prototype.hasOwnProperty.call(d, 'data') ? d.data : d;
+}
+
 const run=(fn,okMsg)=>async(...args)=>{try{await fn(...args);if(okMsg)toast(okMsg,true)}catch(e){toast(e.message||'Tidak dapat terhubung ke server.')}};
 const busy=async(button,fn)=>{button.disabled=true;try{return await fn()}finally{button.disabled=false}};
 function tab(student){$('viewM').classList.toggle('hide',!student);$('viewD').classList.toggle('hide',student);$('tabM').classList.toggle('on',student);$('tabD').classList.toggle('on',!student);$('tabM').setAttribute('aria-pressed',String(student));$('tabD').setAttribute('aria-pressed',String(!student));history.replaceState(null,'',student?'#mahasiswa':'#driver');if(student)requestAnimationFrame(()=>{map?.invalidateSize();renderMap(true);fitCurrentRoute()});else if($('expandMap').getAttribute('aria-pressed')==='true')setExpanded(false)}
