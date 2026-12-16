@@ -1,6 +1,18 @@
 const express = require('express'), Database = require('better-sqlite3'), crypto = require('crypto'), path = require('path');
 const campus = require('./data/campus-routes.json');
-const db = new Database(path.join(__dirname, 'buggygo_baru.db')); db.pragma('foreign_keys = ON');
+const fs = require('fs');
+
+const dbPath = process.env.DB_PATH || path.join(__dirname, 'buggygo_baru.db');
+
+if (process.env.DB_PATH && !fs.existsSync(dbPath)) {
+  fs.copyFileSync(
+    path.join(__dirname, 'buggygo_baru.db'),
+    dbPath
+  );
+}
+
+const db = new Database(dbPath);
+db.pragma('foreign_keys = ON'); db.pragma('foreign_keys = ON');
 const sha = s => crypto.createHash('sha256').update(s).digest('hex');
 
 db.exec(`
@@ -56,7 +68,21 @@ function routeData(id) {
   return {...r,code:def.code,title:def.title,geometry:def.geometry,distance_m:def.distance_m,source:def.source,stops:stops.map((s,i)=>({...s,distance_m:def.stops[i].distance_m,landmark:def.stops[i].landmark}))};
 }
 
-const app = express(); app.use(express.json()); app.use(express.static(path.join(__dirname,'../frontend/public')));
+const app = express();
+
+app.use((req, res, next) => {
+  res.setHeader('Access-Control-Allow-Origin', '*');
+  res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, OPTIONS');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+
+  if (req.method === 'OPTIONS') {
+    return res.sendStatus(204);
+  }
+
+  next();
+});
+
+app.use(express.json()); app.use(express.static(path.join(__dirname,'../frontend/public')));
 const sessions = new Map(), now = () => new Date().toISOString();
 const err = (res, code, msg) => res.status(code).json({ error: msg });
 
