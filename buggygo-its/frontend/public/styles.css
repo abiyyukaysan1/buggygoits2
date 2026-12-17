@@ -1989,7 +1989,9 @@ input:focus {
 
 /* Matikan animasi jika diminta pengguna */
 @media (prefers-reduced-motion:reduce) {
-  ,:before,*:after {
+  *,
+  *:before,
+  *:after {
     scroll-behavior: auto !important;
     transition: none !important;
   }
